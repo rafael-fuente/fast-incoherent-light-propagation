@@ -175,7 +175,7 @@ def _fft_response(response, z, alpha, beta):
     The extension preserves the selected ASM bandwidth. Geometry stays fixed,
     while gradients can still pass through the pupil values.
     """
-    from ..propagation_methods.coherent_response import DeferredPropagation
+    from ..propagation_methods.deferred_propagation import DeferredPropagation
     c = np.sqrt(1-alpha*alpha-beta*beta)
     screen = (z*alpha/c, z*beta/c)
     axes = response.screen_axes(host=True)

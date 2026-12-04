@@ -1,34 +1,52 @@
-"""Sample a callback's final propagation where an incoherent sum needs it.
+"""Record a callback's final propagation and sample its coherent response.
 
-The last free-space step is recorded, then evaluated once. Explicit angular
-sampling uses direction cosines directly for ASM or Fresnel; FFT uses the screen.
-Ordinary MonochromaticField propagation is unaffected.
+Earlier steps are evaluated before further optics. The final step waits
+until the incoherent convolution supplies its angular coordinates. Both
+the recording and the response sampling live in DeferredPropagation.
+
+References
+----------
+D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+SPIE (2011), doi:10.1117/3.858456.
+R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+propagation of partially coherent light (2026), accompanying manuscript.
 """
 import numpy as np
 from ..util import backend_functions
 
 
 class DeferredPropagation:
-    """
-    Record the final coherent propagation and evaluate it where needed.
-
+    """Record the final coherent propagation and evaluate it where needed.
+    
     IncoherentLightSimulation supplies this wrapper to nonparaxial callbacks.
     The callback can add optics and propagate as usual. Earlier propagation
     steps are evaluated before adding more optics or recording another step;
     only the final step waits for the response sampling coordinates.
+    
+    References
+    ----------
+    D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+    SPIE (2011), doi:10.1117/3.858456.
+    R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+    propagation of partially coherent light (2026), accompanying manuscript.
     """
 
     def __init__(self, pupil, method=None, distance=None, **options):
-        """
-        Wrap a coherent pupil with an optional pending propagation step.
-
+        """Wrap a coherent pupil with an optional pending propagation step.
+        
         Parameters
         ----------
         pupil: MonochromaticField immediately before the pending propagation.
-        method: propagation method name: "propagate", "zoom_propagate" or
-            "scale_propagate"; None means no step is pending.
+        method: "propagate" or "zoom_propagate"; None means no step is pending.
         distance: propagation distance in micrometres, or None when method is None.
         **options: keyword arguments for the selected MonochromaticField method.
+        
+        References
+        ----------
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
         """
         self.pupil, self.method = pupil, method
         self.distance, self.options = distance, options
@@ -38,13 +56,19 @@ class DeferredPropagation:
         self._spectrum_limit = 2.5
 
     def field(self):
-        """
-        Evaluate and cache the pending step on its rectangular monitor.
-
+        """Evaluate and cache the pending step on its rectangular monitor.
+        
         Returns
         -------
         field: propagated MonochromaticField, or the input pupil when no step
             is pending. Repeated calls reuse the evaluated field.
+        
+        References
+        ----------
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
         """
         if self.method is None:
             return self.pupil
@@ -58,11 +82,17 @@ class DeferredPropagation:
 
     @property
     def E(self):
-        """
-        Complex field on the rectangular monitor; reading evaluates the pending step.
-
+        """Complex field on the rectangular monitor; reading evaluates the pending step.
+        
         Assigning E first evaluates that step, then replaces the resulting field
         values and clears the pending propagation.
+        
+        References
+        ----------
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
         """
         return self.field().E
 
@@ -73,39 +103,42 @@ class DeferredPropagation:
         self.method, self._field = None, None
 
     def add(self, optical_element):
-        """
-        Evaluate any pending propagation, then apply an optical element.
-
+        """Evaluate any pending propagation, then apply an optical element.
+        
         Parameters
         ----------
         optical_element: element accepted by MonochromaticField.add.
-
+        
         Returns
         -------
         response: DeferredPropagation wrapping the updated field, with no pending step.
+        
+        References
+        ----------
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
         """
         return DeferredPropagation(self.field().add(optical_element))
 
-    def propagate(self, z, scale_factor=1):
-        """
-        Record FFT angular-spectrum propagation after evaluating any earlier step.
+    def propagate(self, z, scale_factor=1, model="ASM"):
+        """Record the final propagation after evaluating any earlier step.
 
-        Parameters
-        ----------
-        z: propagation distance, in micrometres.
-        scale_factor: output grid scale relative to the input grid, default 1.
-
-        Returns
-        -------
-        response: DeferredPropagation with this final step pending.
+        ASM uses the full angular spectrum. Fresnel uses the two-step method
+        and its paraxial approximation. Arguments match MonochromaticField.propagate.
+        Reference: D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
         """
-        return DeferredPropagation(self.field(), "propagate", z, scale_factor=scale_factor)
+        if model not in ("ASM", "Fresnel"):
+            raise ValueError('model must be "ASM" or "Fresnel".')
+        return DeferredPropagation(self.field(), "propagate", z,
+                                scale_factor=scale_factor, model=model)
 
     def zoom_propagate(self, z, x_interval, y_interval, model="Fresnel",
                        sampling="fft", padding=1, Nx_mon=None, Ny_mon=None):
-        """
-        Record propagation to a chosen rectangular monitor.
-
+        """Record propagation to a chosen rectangular monitor.
+        
         Parameters
         ----------
         z: propagation distance, in micrometres; positive for angular sampling.
@@ -118,15 +151,22 @@ class DeferredPropagation:
             for Fresnel or angular sampling.
         Nx_mon: horizontal monitor count, at least 2; None keeps the pupil count.
         Ny_mon: vertical monitor count, at least 2; None keeps the pupil count.
-
+        
         Returns
         -------
         response: DeferredPropagation with this final step pending.
-
+        
         Notes
         -----
         Intervals include both endpoints. Arguments have the same meaning as in
         MonochromaticField.zoom_propagate; any earlier pending step is evaluated.
+        
+        References
+        ----------
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
         """
         if model not in ("Fresnel", "ASM"):
             raise ValueError('model must be "Fresnel" or "ASM".')
@@ -146,35 +186,27 @@ class DeferredPropagation:
             x_interval=x_interval, y_interval=y_interval, model=model,
             sampling=sampling, padding=padding, Nx_mon=Nx_mon, Ny_mon=Ny_mon)
 
-    def scale_propagate(self, z, scale_factor):
-        """
-        Record two-step Fresnel propagation to a scaled grid.
-
-        Parameters
-        ----------
-        z: propagation distance, in micrometres.
-        scale_factor: output grid scale relative to the input grid.
-
-        Returns
-        -------
-        response: DeferredPropagation with this step pending; earlier steps are evaluated.
-        """
-        return DeferredPropagation(self.field(), "scale_propagate", z, scale_factor=scale_factor)
 
     def screen_axes(self, *, host=False):
-        """
-        Return the monitor axes without running the propagation.
-
+        """Return the monitor axes without running the propagation.
+        
         Parameters
         ----------
         host: if True, return NumPy arrays for calculations with fixed geometry.
             If False, use the selected backend so the coordinates can remain
             part of a differentiable calculation.
-
+        
         Returns
         -------
         x: one-dimensional horizontal monitor axis, in micrometres.
         y: one-dimensional vertical monitor axis, in micrometres.
+        
+        References
+        ----------
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
         """
         bd = backend_functions.backend
         to_host = bd.asnumpy if backend_functions.backend_name == "cupy" else np.asarray
@@ -190,61 +222,64 @@ class DeferredPropagation:
         x, y = self.pupil.x*scale, self.pupil.y*scale
         return (to_host(x), to_host(y)) if host else (x, y)
 
-    def get_angular_response(self, z, samples, limit):
-        """
-        Build the coherent response on a uniform grid of direction cosines.
+    def angular_propagate(self, z, angular_samples=1024, angular_limit=2.0,
+                          *, alpha=None, beta=None):
+        """Sample the recorded coherent response on a grid or at paired directions.
 
-        Parameters
-        ----------
-        z: positive final propagation distance, in micrometres.
-        samples: number of samples per direction-cosine axis.
-        limit: half-width of the angular grid; use at least 2 for general pupils.
+        With no alpha or beta, return (a, K) on the shared uniform angular axis.
+        With both supplied, return K at those pairs. Grid settings are then unused.
+        The recorded propagation selects the model and sampling method.
 
-        Returns
-        -------
-        a: one-dimensional direction-cosine axis, shared by alpha and beta.
-        K: weighted coherent intensity, with shape (samples, samples).
-
-        Notes
-        -----
-        This response is convolved with the source to obtain irradiance.
-        Inside the propagating disk, K = z² |E(z*alpha/c, z*beta/c)|² / c⁴,
-        where c = sqrt(1-alpha²-beta²). Outside it, K is the pupil Fourier
-        intensity divided by wavelength². Angular sampling uses the pupil
-        response directly; FFT sampling reuses the selected coherent monitor.
-        """
-        if self.sampling == "angular":
-            return self.pupil.get_angular_response(z, samples, limit, model=self.model)
-        bd = backend_functions.backend
-        self._spectrum_limit = max(2.5, limit+0.5)
-        a = -limit+bd.arange(samples)*(2*limit/samples)
-        alpha, beta = bd.meshgrid(a, a)
-        return a, self.get_angular_response_at(z, alpha, beta)
-
-    def get_angular_response_at(self, z, alpha, beta):
-        """
-        Evaluate the coherent response at the requested pairs of directions.
-
-        Parameters
-        ----------
-        z: positive final propagation distance, in micrometres.
-        alpha: array of horizontal direction cosines.
-        beta: array of vertical direction cosines, with the same shape as alpha.
-
-        Returns
-        -------
-        K: weighted intensity with the same shape as alpha and beta, using
-            the normalization described in get_angular_response.
-
-        Notes
-        -----
         Angular sampling evaluates the pupil response directly. FFT sampling
-        interpolates the coherent monitor intensity. When fixed NumPy inputs
-        all lie inside the propagating disk, the Fourier continuation outside
-        that disk is not needed and is skipped.
+        evaluates the recorded monitor once and interpolates its intensity.
+        The normalization is K = z² |E(z*alpha/c, z*beta/c)|² / c⁴ inside
+        the unit disk, c = sqrt(1-alpha²-beta²). Outside it, use the pupil's
+        Fourier intensity divided by wavelength² for source convolution.
+
+        Parameters
+        ----------
+        z: positive final propagation distance in micrometres.
+        angular_samples: samples per angular axis for grid output.
+        angular_limit: angular half-width for grid output, normally at least 2.
+        alpha, beta: optional matching arrays of paired direction cosines.
+
+        References
+        ----------
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
         """
+        if (alpha is None) != (beta is None):
+            raise ValueError("Supply both alpha and beta, or omit both for a uniform grid.")
         if self.sampling == "angular":
-            return self.pupil.get_angular_response_at(z, alpha, beta, model=self.model)
+            return self.pupil.angular_propagate(z, angular_samples, angular_limit,
+                model=self.model, alpha=alpha, beta=beta)
+        if alpha is not None:
+            return self._screen_response_at(z, alpha, beta)
+        bd = backend_functions.backend
+        self._spectrum_limit = max(2.5, angular_limit+0.5)
+        a = -angular_limit+bd.arange(angular_samples)*(2*angular_limit/angular_samples)
+        alpha, beta = bd.meshgrid(a, a)
+        return a, self._screen_response_at(z, alpha, beta)
+
+
+
+    def _screen_response_at(self, z, alpha, beta):
+        """Sample the recorded FFT monitor intensity at paired directions.
+
+        Linear interpolation maps the resolved Cartesian monitor to direction
+        cosines, then applies K = z² |E|² / c⁴. Fixed NumPy coordinates entirely
+        inside the unit disk skip the unused Fourier-continuation calculation.
+        Angular quadrature bypasses this helper through angular_propagate.
+
+        References
+        ----------
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
+        """
         if hasattr(self.pupil, "pupil_quadrature"):
             raise ValueError('Physical-pixel quadrature requires sampling="angular".')
         bd = backend_functions.backend
@@ -271,9 +306,17 @@ class DeferredPropagation:
         return bd.where(inside, response, self._fourier_intensity(alpha, beta))
 
     def _fourier_intensity(self, alpha, beta):
-        """Pupil Fourier continuation outside the direction-cosine disk."""
+        """Pupil Fourier continuation outside the direction-cosine disk.
+        
+        References
+        ----------
+        D. G. Voelz, Computational Fourier Optics: A MATLAB Tutorial,
+        SPIE (2011), doi:10.1117/3.858456.
+        R. de la Fuente Herrezuelo, Efficient convolution-based nonparaxial
+        propagation of partially coherent light (2026), accompanying manuscript.
+        """
         from ..util.bluestein_FFT import bluestein_fft
-        from .angular_spectrum_response import sample_analytic_spectrum
+        from .direct_quadrature_angular_spectrum_method import sample_analytic_spectrum
         bd, F = backend_functions.backend, self.pupil
         # A fixed grid with an interpolation margin keeps JAX shapes static.
         limit = self._spectrum_limit
@@ -289,3 +332,4 @@ class DeferredPropagation:
         values = sample_analytic_spectrum(A, bd.asarray(alpha).ravel(),
             bd.asarray(beta).ravel(), a[0], step)
         return bd.abs(values.reshape(alpha.shape))**2
+

@@ -14,7 +14,7 @@ References
     numbers below refer to this manuscript. 
 """
 from .monochromatic_simulator import MonochromaticField
-from .propagation_methods.coherent_response import DeferredPropagation
+from .propagation_methods.deferred_propagation import DeferredPropagation
 from .util.convolution import crop_convolution
 from .util.constants import W, m, mm, cm, um, nm
 import matplotlib.pyplot as plt
