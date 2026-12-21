@@ -58,6 +58,8 @@ JAX runs on the CPU by default. For GPU support, follow the [JAX installation gu
 - As reported in the paper, complete forward evaluations are two orders of magnitude faster than traditional source-by-source angular-spectrum propagation at a common 1% relative irradiance-error tolerance.
 - As reported in the paper, the implemented methods use **absolute radiometric normalization** enabling comparable computations and efficiency-aware design.
 
+See also [here](/paper/paper_fomulation_and_derivations_summary.pdf) a simple block diagram summary of the derivation of Eq. 22 and Eq. 24 from the paper, implemented in this repository.  
+
 ## Citation
 
 If you use this code or method in your research, please cite the paper.
